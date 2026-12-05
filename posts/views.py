@@ -1,9 +1,11 @@
 from datetime import timedelta
 from urllib.parse import quote
 from django.contrib.auth.decorators import login_required
+from django.contrib.auth import login, get_user_model
+from django.conf import settings
 from django.contrib import messages
 from django.db import IntegrityError, transaction
-from django.http import JsonResponse, FileResponse, HttpResponse
+from django.http import JsonResponse, FileResponse, HttpResponse, HttpResponseForbidden, Http404
 from django.shortcuts import render, redirect, get_object_or_404
 from django.utils import timezone
 from django.views.decorators.http import require_POST
@@ -16,6 +18,13 @@ def gerar_legenda(h,categoria):
     return f'{modelos[categoria]} {convite[h.tom_de_voz]} na {h.nome}, em {h.cidade}!'
 
 def propria(request): return get_object_or_404(Hospedagem,proprietario=request.user,ativa=True)
+def visitante(request): return settings.DEMO_MODE and request.user.get_username()=='demonstracao'
+@require_POST
+def demo(request):
+    if not settings.DEMO_MODE: raise Http404
+    u=get_object_or_404(get_user_model(),username='demonstracao',is_active=True)
+    login(request,u,backend='django.contrib.auth.backends.ModelBackend')
+    return redirect('menu')
 def contato(h):
     return 'https://wa.me/55'+h.whatsapp+'?text='+quote('Olá, gostaria de saber datas e valores') if h.whatsapp.isdigit() and len(h.whatsapp) in (10,11) else ''
 
@@ -32,6 +41,7 @@ def legenda(request):
 
 @login_required
 def novo_post(request):
+    if request.method=='POST' and visitante(request): return HttpResponseForbidden('Demonstração: registros não podem ser alterados.')
     h=propria(request); form=PublicacaoForm(request.POST or None,request.FILES or None,initial={'data_planejada':timezone.localdate()})
     if request.method=='POST' and form.is_valid():
         data=form.cleaned_data; digest=hash_foto(data['foto'])
@@ -50,6 +60,7 @@ def calendario(request):
 @login_required
 @require_POST
 def publicada(request,pk):
+    if visitante(request): return HttpResponseForbidden('Demonstração: registros não podem ser alterados.')
     p=get_object_or_404(Publicacao,pk=pk,hospedagem=propria(request)); p.status='publicada'; p.save(update_fields=['status']); messages.success(request,'Status atualizado.'); return redirect('calendario')
 
 @login_required
@@ -62,4 +73,6 @@ def contraste(request):
     request.session['alto_contraste']=not request.session.get('alto_contraste',False)
     return redirect('menu')
 
-def health(request): return HttpResponse('OK')
+def health(request):
+    Hospedagem.objects.exists()
+    return HttpResponse('OK',content_type='text/plain')

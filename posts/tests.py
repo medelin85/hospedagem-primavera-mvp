@@ -17,6 +17,15 @@ class FluxoTest(TestCase):
         f=io.BytesIO(); Image.new('RGB',(10,10),'green').save(f,'PNG'); return SimpleUploadedFile('paisagem.png',f.getvalue(),content_type='image/png')
     def test_legenda(self):
         self.assertIn('Hospedagem Primavera',gerar_legenda(self.h,'paisagem'))
+    @override_settings(DEMO_MODE=True)
+    def test_demo(self):
+        from django.core.management import call_command
+        self.h.nome='Outra hospedagem'; self.h.save()
+        call_command('seed_demo',verbosity=0)
+        self.assertEqual(self.client.post('/demo/').status_code,302)
+        self.assertContains(self.client.get('/calendario/'),'Pendente')
+        self.assertEqual(self.client.post('/novo-post/',{}).status_code,403)
+        self.assertEqual(self.client.get('/health/').status_code,200)
     def test_fluxo(self):
         self.assertEqual(self.client.get('/menu/').status_code,302)
         self.client.force_login(self.user)
