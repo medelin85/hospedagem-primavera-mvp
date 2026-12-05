@@ -1,0 +1,1 @@
+{% extends 'posts/base.html' %}{% block content %}<h2>O que você quer fazer?</h2><a class="btn" href="{% url 'novo_post' %}">Novo post</a><a class="btn" href="{% url 'calendario' %}">Calendário</a>{% if whatsapp %}<a class="btn" href="{{ whatsapp }}" rel="noopener">Falar no WhatsApp</a>{% endif %}{% endblock %}
